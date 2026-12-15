@@ -1,0 +1,24 @@
+
+# Dependencias
+node_modules/
+
+# Archivos de configuración local
+.env
+.env.*
+!.env.example
+
+# Archivos de compilación
+dist/
+build/
+
+# Registros
+*.log
+npm-debug.log*
+
+# Configuración del editor
+.vscode/
+.idea/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
