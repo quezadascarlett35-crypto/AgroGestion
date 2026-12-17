@@ -519,5 +519,3 @@ INNER JOIN DetalleVenta dv
 INNER JOIN Producto p
     ON dv.id_producto = p.id_producto;
 GO
-
-
