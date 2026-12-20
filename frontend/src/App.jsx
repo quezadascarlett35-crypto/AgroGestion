@@ -4,6 +4,7 @@ import PanelPrincipal from './pages/PanelPrincipal';
 import GestionProductos from './pages/GestionProductos';
 import RegistroProductos from './pages/RegistroProductos';
 import ControlInventario from './pages/ControlInventario';
+import Login from './pages/Login';
 import { NotificacionesProvider, useNotificaciones } from './context/NotificacionesContext';
 import { productosService } from './services/productosService';
 import './styles/agroGestion.css';
@@ -244,12 +245,25 @@ function ShellLayout() {
   );
 }
 
+function AppRouter() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  if (pathname === '/login-preview') {
+    return <Login onLoginSuccess={() => navigate('/')} />;
+  }
+
+  return (
+    <NotificacionesProvider>
+      <ShellLayout />
+    </NotificacionesProvider>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <NotificacionesProvider>
-        <ShellLayout />
-      </NotificacionesProvider>
+      <AppRouter />
     </BrowserRouter>
   );
 }
