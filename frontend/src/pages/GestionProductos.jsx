@@ -1,58 +1,206 @@
-﻿import Layout from '../components/Layout';
-import { Link } from 'react-router-dom';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { productosService } from '../services/productosService';
+import { useNotificaciones } from '../context/NotificacionesContext';
 
-const productosDemo = [
-  { cod: 'PROD-001', nombre: 'Papa', cat: 'Tubérculos', unidad: 'Quintal', actual: 18, min: 30, precio: 'RD$2,450.00' },
-  { cod: 'PROD-002', nombre: 'Zanahoria', cat: 'Hortalizas', unidad: 'Quintal', actual: 74, min: 25, precio: 'RD$1,850.00' },
-  { cod: 'PROD-003', nombre: 'Repollo', cat: 'Hortalizas', unidad: 'Saco', actual: 62, min: 20, precio: 'RD$950.00' },
-  { cod: 'PROD-004', nombre: 'Tomate', cat: 'Hortalizas', unidad: 'Caja', actual: 11, min: 20, precio: 'RD$1,650.00' },
-];
+function formatCodigo(id) {
+  return `PROD-${String(id ?? 0).padStart(3, '0')}`;
+}
+
+function formatPrecio(valor) {
+  const num = Number(valor) || 0;
+  return `RD$${num.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
 export default function GestionProductos() {
+  const navigate = useNavigate();
+  const { pushNotificacion, sincronizarAlertasStock } = useNotificaciones();
+
+  const [productos, setProductos] = useState([]);
+  const [busqueda, setBusqueda] = useState('');
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
+
+  async function cargarProductos(notificar = false) {
+    try {
+      setCargando(true);
+      setError('');
+      const data = await productosService.getAll();
+      const lista = Array.isArray(data) ? data : [];
+      setProductos(lista);
+      sincronizarAlertasStock(lista);
+      if (notificar) {
+        pushNotificacion({
+          tipo: 'info',
+          titulo: 'Catálogo actualizado',
+          detalle: `${lista.length} productos sincronizados con SQL Server.`,
+          ruta: '/productos',
+        });
+      }
+    } catch (err) {
+      const msg = err.message || 'No se pudieron cargar los productos.';
+      setError(msg);
+      pushNotificacion({
+        tipo: 'alerta',
+        titulo: 'Error al consultar productos',
+        detalle: msg,
+        ruta: '/productos',
+      });
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  useEffect(() => {
+    cargarProductos(false);
+  }, []);
+
+  const filtrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return productos;
+    return productos.filter((p) => {
+      const codigo = formatCodigo(p.id_producto).toLowerCase();
+      return (
+        codigo.includes(q) ||
+        String(p.nombre || '').toLowerCase().includes(q) ||
+        String(p.categoria || '').toLowerCase().includes(q)
+      );
+    });
+  }, [productos, busqueda]);
+
+  async function handleEliminar(id, nombre) {
+    const ok = window.confirm(`¿Eliminar el producto "${nombre}"?`);
+    if (!ok) return;
+    try {
+      await productosService.remove(id);
+      const restante = productos.filter((p) => p.id_producto !== id);
+      setProductos(restante);
+      sincronizarAlertasStock(restante);
+      pushNotificacion({
+        tipo: 'exito',
+        titulo: `Producto eliminado: ${nombre}`,
+        detalle: `Se removió ${formatCodigo(id)} del catálogo.`,
+        ruta: '/productos',
+      });
+    } catch (err) {
+      const msg = err.message || 'No se pudo eliminar el producto.';
+      setError(msg);
+      pushNotificacion({
+        tipo: 'alerta',
+        titulo: `No se pudo eliminar ${nombre}`,
+        detalle: msg,
+        ruta: '/productos',
+      });
+    }
+  }
+
   return (
-    <Layout title="Gestión de productos" breadcrumb="AgroGestión / Catálogo de Productos Agrícolas">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <p style={{ color: '#6b7280', fontSize: 13 }}>Administra los productos registrados en el sistema</p>
-        <Link to="/productos/nuevo" className="btn-primary">+ Nuevo producto</Link>
+    <section className="panel-card">
+      <div className="catalogo-toolbar">
+        <p className="catalogo-subtitulo">Administra los productos registrados en el sistema</p>
+        <Link to="/productos/nuevo" className="btn btn-primary">
+          + Nuevo producto
+        </Link>
       </div>
 
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Nombre</th>
-              <th>Categoría</th>
-              <th>Unidad</th>
-              <th>Existencia Actual</th>
-              <th>Cant. Mínima</th>
-              <th>Precio Ref.</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {productosDemo.map((p) => {
-              const bajo = p.actual < p.min;
-              return (
-                <tr key={p.cod}>
-                  <td>{p.cod}</td>
-                  <td><strong>{p.nombre}</strong></td>
-                  <td>{p.cat}</td>
-                  <td>{p.unidad}</td>
-                  <td style={{ color: bajo ? '#c81e1e' : '#1f2937', fontWeight: 600 }}>{p.actual} {p.unidad}</td>
-                  <td>{p.min} {p.unidad}</td>
-                  <td>{p.precio}</td>
-                  <td>
-                    <span className={`badge ${bajo ? 'badge-danger' : 'badge-success'}`}>
-                      {bajo ? 'Inventario bajo' : 'Normal'}
-                    </span>
+      <div className="filtros-fila">
+        <input
+          type="text"
+          placeholder="Buscar por nombre, categoría o código..."
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+        />
+        <button type="button" className="btn btn-secondary" onClick={() => cargarProductos(true)}>
+          Actualizar
+        </button>
+      </div>
+
+      {error && <div className="alerta-error">{error}</div>}
+
+      {cargando ? (
+        <p className="catalogo-subtitulo">Cargando catálogo...</p>
+      ) : (
+        <div className="tabla-wrap">
+          <table className="tabla-agro">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Unidad</th>
+                <th>Existencia actual</th>
+                <th>Cant. mínima</th>
+                <th>Precio ref.</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtrados.length === 0 ? (
+                <tr>
+                  <td colSpan="9">
+                    <div
+                      className="estado-vacio-box"
+                      onClick={() => {
+                        setBusqueda('');
+                        navigate('/productos/nuevo');
+                      }}
+                    >
+                      <strong>No hay información ni productos pendientes para este filtro</strong>
+                      <span>Toca aquí para limpiar la búsqueda o registrar un nuevo producto.</span>
+                    </div>
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </Layout>
+              ) : (
+                filtrados.map((p) => {
+                  const bajo = Number(p.cantidad_actual) <= Number(p.cantidad_minima);
+                  return (
+                    <tr key={p.id_producto}>
+                      <td>{formatCodigo(p.id_producto)}</td>
+                      <td><strong>{p.nombre}</strong></td>
+                      <td>{p.categoria}</td>
+                      <td>{p.unidad_medida}</td>
+                      <td className={bajo ? 'texto-bajo' : ''}>
+                        {Number(p.cantidad_actual)} {p.unidad_medida}
+                      </td>
+                      <td>
+                        {Number(p.cantidad_minima)} {p.unidad_medida}
+                      </td>
+                      <td>{formatPrecio(p.precio_referencia)}</td>
+                      <td>
+                        <span className={`badge-estado ${bajo ? 'badge-estado--bajo' : 'badge-estado--normal'}`}>
+                          {bajo ? 'Inventario bajo' : 'Normal'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="acciones-fila">
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => navigate(`/productos/editar/${p.id_producto}`)}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleEliminar(p.id_producto, p.nombre)}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

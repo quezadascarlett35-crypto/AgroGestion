@@ -1,47 +1,84 @@
-﻿import Layout from '../components/Layout';
-import { Link } from 'react-router-dom';
+﻿import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { productosService } from '../services/productosService';
+import { useNotificaciones } from '../context/NotificacionesContext';
 
 export default function PanelPrincipal() {
+  const navigate = useNavigate();
+  const { sincronizarAlertasStock } = useNotificaciones();
+  const [productos, setProductos] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    productosService
+      .getAll()
+      .then((data) => {
+        const lista = Array.isArray(data) ? data : [];
+        setProductos(lista);
+        sincronizarAlertasStock(lista);
+      })
+      .catch((err) => setError(err.message || 'No se pudo cargar el resumen.'));
+  }, [sincronizarAlertasStock]);
+
+  const bajos = productos.filter(
+    (p) => Number(p.cantidad_actual) <= Number(p.cantidad_minima)
+  );
+
   return (
-    <Layout title="Panel principal" breadcrumb="AgroGestión / Resumen General de Operaciones">
+    <>
+      {error && <div className="alerta-error">{error}</div>}
+
       <div className="kpi-grid">
-        <div className="card">
-          <div style={{ fontSize: 13, color: '#6b7280' }}>Productos registrados</div>
-          <div className="kpi-value">25</div>
-          <span className="badge badge-success">+3 este mes</span>
+        <div className="kpi-card">
+          <span className="kpi-label">Productos registrados</span>
+          <span className="kpi-value">{productos.length}</span>
+          <span className="kpi-pill">Conectado a SQL Server</span>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 13, color: '#6b7280' }}>Productos con bajo inventario</div>
-          <div className="kpi-value" style={{ color: '#b45309' }}>4</div>
-          <Link to="/inventario" style={{ fontSize: 12, color: '#166534', fontWeight: 600 }}>
+
+        <div className="kpi-card">
+          <span className="kpi-label">Productos con bajo inventario</span>
+          <span className="kpi-value kpi-value--warn">{bajos.length}</span>
+          <Link className="kpi-link" to="/productos">
             Requiere reposición →
           </Link>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 13, color: '#6b7280' }}>Recepciones del mes</div>
-          <div className="kpi-value">18</div>
-          <span className="badge badge-success">Lotes verificados</span>
+
+        <div className="kpi-card">
+          <span className="kpi-label">Recepciones del mes</span>
+          <span className="kpi-value">18</span>
+          <span className="kpi-pill">Lotes verificados</span>
         </div>
-        <div className="card">
-          <div style={{ fontSize: 13, color: '#6b7280' }}>Ventas del mes</div>
-          <div className="kpi-value">RD$85,000</div>
-          <span className="badge badge-success">+14.2% vs mes ant.</span>
+
+        <div className="kpi-card">
+          <span className="kpi-label">Ventas del mes</span>
+          <span className="kpi-value">RD$85,000</span>
+          <span className="kpi-pill">+14.2% vs mes ant.</span>
         </div>
       </div>
 
-      <div className="card">
-        <h3 style={{ marginBottom: 12, fontSize: 15 }}>Avisos de existencias bajas</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: 12, background: '#fffbeb', borderRadius: 8 }}>
-            <div><strong>Papa Granola</strong> — Mínimo requerido: 30 Quintales</div>
-            <span className="badge badge-danger">18 Quintales</span>
+      <section className="panel-card">
+        <h3 className="panel-card__title">Avisos de existencias bajas</h3>
+
+        {bajos.length === 0 ? (
+          <div className="estado-vacio-box" onClick={() => navigate('/inventario')}>
+            <strong>No hay información ni avisos de reposición pendientes</strong>
+            <span>Todos los productos están por encima de su mínimo. Toca para ver Control de inventario.</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', padding: 12, background: '#fffbeb', borderRadius: 8 }}>
-            <div><strong>Tomate Barceló de Mesa</strong> — Mínimo requerido: 20 Cajas</div>
-            <span className="badge badge-danger">11 Cajas</span>
+        ) : (
+          <div className="avisos-lista">
+            {bajos.map((p) => (
+              <div className="aviso-item" key={p.id_producto}>
+                <span className="aviso-item__texto">
+                  <strong>{p.nombre}</strong> — Mínimo requerido: {Number(p.cantidad_minima)} {p.unidad_medida}
+                </span>
+                <span className="aviso-item__badge">
+                  {Number(p.cantidad_actual)} {p.unidad_medida}
+                </span>
+              </div>
+            ))}
           </div>
-        </div>
-      </div>
-    </Layout>
+        )}
+      </section>
+    </>
   );
 }
